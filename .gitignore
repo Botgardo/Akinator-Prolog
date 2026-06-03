@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.env
+venv/
+
+# Prolog generado
+base.pl
+
+# Flask
+instance/
+
+# IDEs
+.vscode/
+.idea/

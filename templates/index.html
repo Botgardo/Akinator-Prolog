@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Akinator Prolog</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: sans-serif;
+            background: #1a1a2e;
+            color: #eee;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .card {
+            background: #16213e;
+            border: 1px solid #0f3460;
+            border-radius: 16px;
+            padding: 40px;
+            width: 100%;
+            max-width: 480px;
+            text-align: center;
+        }
+
+        h1 { font-size: 28px; margin-bottom: 8px; color: #e94560; }
+        p.subtitulo { color: #aaa; margin-bottom: 32px; font-size: 14px; }
+
+        #pregunta {
+            font-size: 20px;
+            margin-bottom: 32px;
+            line-height: 1.5;
+            min-height: 60px;
+        }
+
+        .botones {
+            display: flex;
+            gap: 16px;
+            justify-content: center;
+            margin-bottom: 24px;
+        }
+
+        button {
+            padding: 12px 32px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+        button:hover { opacity: 0.85; }
+        button:disabled { opacity: 0.4; cursor: default; }
+
+        #btn-si  { background: #4caf50; color: #fff; }
+        #btn-no  { background: #e94560; color: #fff; }
+        #btn-reiniciar { background: #0f3460; color: #eee; width: 100%; }
+
+        /* Panel de aprendizaje */
+        #panel-aprender {
+            display: none;
+            flex-direction: column;
+            gap: 12px;
+            margin-bottom: 24px;
+        }
+
+        #panel-aprender input {
+            padding: 10px 14px;
+            border-radius: 8px;
+            border: 1px solid #0f3460;
+            background: #1a1a2e;
+            color: #eee;
+            font-size: 15px;
+        }
+
+        #btn-guardar { background: #e94560; color: #fff; width: 100%; }
+
+        #mensaje {
+            font-size: 15px;
+            color: #aaa;
+            min-height: 24px;
+        }
+    </style>
+</head>
+<body>
+<div class="card">
+    <h1>🧞 Akinator</h1>
+    <p class="subtitulo">Piensa en un personaje, yo lo adivinaré</p>
+
+    <div id="pregunta">Cargando...</div>
+
+    <div class="botones">
+        <button id="btn-si" onclick="responder('si')">✅ Sí</button>
+        <button id="btn-no" onclick="responder('no')">❌ No</button>
+    </div>
+
+    <div id="panel-aprender">
+        <input id="input-nombre"   placeholder="¿Quién era el personaje?" />
+        <input id="input-pregunta" placeholder="¿Qué pregunta lo distingue?" />
+        <button id="btn-guardar" onclick="guardar()">💾 Guardar y continuar</button>
+    </div>
+
+    <button id="btn-reiniciar" onclick="reiniciar()">🔄 Jugar de nuevo</button>
+
+    <p id="mensaje"></p>
+</div>
+
+<script>
+    let nodoActual = 1;
+
+    async function obtenerNodo(id) {
+        const res = await fetch(`/nodo/${id}`);
+        return await res.json();
+    }
+
+    async function mostrarNodo(id) {
+        const nodo = await obtenerNodo(id);
+
+        ocultarAprender();
+        setMensaje("");
+
+        if (nodo.tipo === "nodo") {
+            nodoActual = id;
+            document.getElementById("pregunta").textContent = nodo.pregunta;
+            setBotones(true);
+
+        } else if (nodo.tipo === "hoja") {
+            nodoActual = id;
+            document.getElementById("pregunta").textContent =
+                `¡Creo que es: ${nodo.nombre}!`;
+            setBotones(false);
+            mostrarConfirmacion(nodo.nombre);
+        }
+    }
+
+    function mostrarConfirmacion(nombre) {
+        setMensaje(`¿Es ${nombre}? Usa los botones Sí / No`);
+        document.getElementById("btn-si").onclick = () => {
+            setMensaje("🎉 ¡Acerté!");
+            setBotones(false);
+        };
+        document.getElementById("btn-no").onclick = () => {
+            mostrarAprender(nombre);
+        };
+        setBotones(true);
+    }
+
+    async function responder(resp) {
+        const nodo = await obtenerNodo(nodoActual);
+        if (nodo.tipo === "nodo") {
+            const siguiente = resp === "si" ? nodo.hijo_si : nodo.hijo_no;
+            mostrarNodo(siguiente);
+        }
+    }
+
+    function mostrarAprender(nombreViejo) {
+        setBotones(false);
+        document.getElementById("pregunta").textContent =
+            `No conocía a ese personaje. ¡Ayúdame a aprender!`;
+        document.getElementById("input-pregunta").placeholder =
+            `¿Qué pregunta distingue al nuevo personaje de ${nombreViejo}?`;
+        document.getElementById("panel-aprender").style.display = "flex";
+    }
+
+    async function guardar() {
+        const nombre   = document.getElementById("input-nombre").value.trim();
+        const pregunta = document.getElementById("input-pregunta").value.trim();
+
+        if (!nombre || !pregunta) {
+            setMensaje("Por favor completa ambos campos.");
+            return;
+        }
+
+        await fetch("/aprender", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                id_hoja:  nodoActual,
+                nombre:   nombre,
+                pregunta: pregunta
+            })
+        });
+
+        ocultarAprender();
+        setMensaje("¡Aprendido! Ahora lo recordaré.");
+        setBotones(false);
+    }
+
+    function reiniciar() {
+        nodoActual = 1;
+        document.getElementById("btn-si").onclick = () => responder("si");
+        document.getElementById("btn-no").onclick = () => responder("no");
+        ocultarAprender();
+        setMensaje("");
+        mostrarNodo(1);
+    }
+
+    function setBotones(activo) {
+        document.getElementById("btn-si").disabled = !activo;
+        document.getElementById("btn-no").disabled = !activo;
+    }
+
+    function ocultarAprender() {
+        document.getElementById("panel-aprender").style.display = "none";
+        document.getElementById("input-nombre").value = "";
+        document.getElementById("input-pregunta").value = "";
+    }
+
+    function setMensaje(msg) {
+        document.getElementById("mensaje").textContent = msg;
+    }
+
+    // Arrancar
+    mostrarNodo(1);
+</script>
+</body>
+</html>
